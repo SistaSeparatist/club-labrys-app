@@ -40,10 +40,57 @@ if (fs.existsSync(manifestPath)) {
   console.log('Patched AndroidManifest.xml');
 }
 
-// 2. Patch Android MainActivity.java:
+// 2. Force-install Club Labrys Android Launcher Icons (replaces Capacitor default vector XMLs completely!)
+const androidResDir = path.resolve('android/app/src/main/res');
+const prebuiltIconsDir = path.resolve('android-icons');
+if (fs.existsSync(androidResDir) && fs.existsSync(prebuiltIconsDir)) {
+  // Remove Capacitor's default vector launcher drawables that override PNG icons on Android 8+
+  const staleFiles = [
+    'drawable/ic_launcher_background.xml',
+    'drawable-v24/ic_launcher_foreground.xml',
+    'drawable/ic_launcher_foreground.xml',
+    'values/ic_launcher_background.xml'
+  ];
+  for (const rel of staleFiles) {
+    const p = path.join(androidResDir, rel);
+    if (fs.existsSync(p)) {
+      fs.unlinkSync(p);
+      console.log('Removed default Capacitor icon resource:', rel);
+    }
+  }
+
+  // Copy all 5 density mipmap folders
+  const densities = ['mipmap-mdpi', 'mipmap-hdpi', 'mipmap-xhdpi', 'mipmap-xxhdpi', 'mipmap-xxxhdpi'];
+  for (const density of densities) {
+    const srcDir = path.join(prebuiltIconsDir, density);
+    const dstDir = path.join(androidResDir, density);
+    if (fs.existsSync(srcDir)) {
+      fs.mkdirSync(dstDir, { recursive: true });
+      for (const fn of fs.readdirSync(srcDir)) {
+        fs.copyFileSync(path.join(srcDir, fn), path.join(dstDir, fn));
+      }
+    }
+  }
+
+  // Write adaptive icon XMLs pointing directly to our PNG mipmaps
+  const anydpiDir = path.join(androidResDir, 'mipmap-anydpi-v26');
+  fs.mkdirSync(anydpiDir, { recursive: true });
+  const adaptiveXml = `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@mipmap/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>
+`;
+  fs.writeFileSync(path.join(anydpiDir, 'ic_launcher.xml'), adaptiveXml, 'utf8');
+  fs.writeFileSync(path.join(anydpiDir, 'ic_launcher_round.xml'), adaptiveXml, 'utf8');
+  console.log('Installed Club Labrys Android adaptive + legacy launcher icons across all densities');
+}
+
+// 3. Patch Android MainActivity.java:
 //    - OS-level FLAG_SECURE screenshot/recording block
-//    - WebView WebChromeClient onPermissionRequest() override so Broadcast / Go On Cam
-//      (getUserMedia camera + mic) works seamlessly on Android!
+//    - WebView WebChromeClient onPermissionRequest() override REGISTERED IN onCreate()
+//      (NEVER in onStart(), because BridgeWebChromeClient registers ActivityResult launchers
+//       which AndroidX strictly forbids after CREATED state!)
 const mainActPath = path.resolve('android/app/src/main/java/com/clublabrys/app/MainActivity.java');
 if (fs.existsSync(mainActPath)) {
   const java = `package com.clublabrys.app;
@@ -81,45 +128,45 @@ public class MainActivity extends BridgeActivity {
                 ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, 9022);
             }
         }
-    }
 
-    @Override
-    public void onStart() {
-        super.onStart();
-        // Grant WebRTC getUserMedia (Camera & Mic) for clublabrys.com Live Chat / Broadcast
-        if (this.bridge != null && this.bridge.getWebView() != null) {
-            this.bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
-            this.bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
-                @Override
-                public void onPermissionRequest(final PermissionRequest request) {
-                    runOnUiThread(() -> {
-                        List<String> needed = new ArrayList<>();
-                        for (String res : request.getResources()) {
-                            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)) {
-                                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-                                    needed.add(Manifest.permission.CAMERA);
+        // Attach WebChromeClient in onCreate() (BEFORE STARTED state) so getUserMedia camera/mic works
+        // without triggering AndroidX registerForActivityResult LifecycleOwner crashes!
+        try {
+            if (this.bridge != null && this.bridge.getWebView() != null) {
+                this.bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
+                this.bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
+                    @Override
+                    public void onPermissionRequest(final PermissionRequest request) {
+                        runOnUiThread(() -> {
+                            try {
+                                List<String> needed = new ArrayList<>();
+                                for (String res : request.getResources()) {
+                                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)) {
+                                        if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                                            needed.add(Manifest.permission.CAMERA);
+                                        }
+                                    } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                                        if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                            needed.add(Manifest.permission.RECORD_AUDIO);
+                                        }
+                                    }
                                 }
-                            } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
-                                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                                    needed.add(Manifest.permission.RECORD_AUDIO);
+                                if (needed.isEmpty()) {
+                                    request.grant(request.getResources());
+                                } else {
+                                    pendingWebPermissionRequest = request;
+                                    ActivityCompat.requestPermissions(
+                                        MainActivity.this,
+                                        needed.toArray(new String[0]),
+                                        REQ_MEDIA_PERMS
+                                    );
                                 }
-                            }
-                        }
-                        if (needed.isEmpty()) {
-                            request.grant(request.getResources());
-                        } else {
-                            pendingWebPermissionRequest = request;
-                            ActivityCompat.requestPermissions(
-                                MainActivity.this,
-                                needed.toArray(new String[0]),
-                                REQ_MEDIA_PERMS
-                            );
-                        }
-                    });
-                }
-            });
-        }
-
+                            } catch (Exception ignored) {}
+                        });
+                    }
+                });
+            }
+        } catch (Exception ignored) {}
     }
 
     @Override
@@ -128,27 +175,29 @@ public class MainActivity extends BridgeActivity {
         if (requestCode == REQ_MEDIA_PERMS && pendingWebPermissionRequest != null) {
             PermissionRequest req = pendingWebPermissionRequest;
             pendingWebPermissionRequest = null;
-            boolean anyGranted = false;
-            for (int r : grantResults) {
-                if (r == PackageManager.PERMISSION_GRANTED) {
-                    anyGranted = true;
-                    break;
+            try {
+                boolean anyGranted = false;
+                for (int r : grantResults) {
+                    if (r == PackageManager.PERMISSION_GRANTED) {
+                        anyGranted = true;
+                        break;
+                    }
                 }
-            }
-            if (anyGranted) {
-                req.grant(req.getResources());
-            } else {
-                req.deny();
-            }
+                if (anyGranted) {
+                    req.grant(req.getResources());
+                } else {
+                    req.deny();
+                }
+            } catch (Exception ignored) {}
         }
     }
 }
 `;
   fs.writeFileSync(mainActPath, java, 'utf8');
-  console.log('Patched MainActivity.java with FLAG_SECURE + WebRTC Camera/Mic grant');
+  console.log('Patched MainActivity.java safely in onCreate()');
 }
 
-// 3. Patch iOS Info.plist
+// 4. Patch iOS Info.plist
 const infoPlistPath = path.resolve('ios/App/App/Info.plist');
 if (fs.existsSync(infoPlistPath)) {
   let plist = fs.readFileSync(infoPlistPath, 'utf8');
@@ -179,7 +228,7 @@ if (fs.existsSync(infoPlistPath)) {
   }
 }
 
-// 4. Write iOS Entitlements
+// 5. Write iOS Entitlements
 const entDir = path.resolve('ios/App/App');
 if (fs.existsSync(entDir)) {
   const entPath = path.join(entDir, 'App.entitlements');

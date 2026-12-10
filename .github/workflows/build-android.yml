@@ -29,7 +29,7 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
 
-      - name: Copy Firebase google-services.json if present
+      - name: Copy & verify Firebase google-services.json if present
         env:
           FIREBASE_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
         run: |
@@ -37,6 +37,11 @@ jobs:
             cp google-services.json android/app/google-services.json
           elif [ -n "$FIREBASE_JSON" ]; then
             printf '%s' "$FIREBASE_JSON" > android/app/google-services.json
+          fi
+          if [ -f "android/app/google-services.json" ]; then
+            node -e "const g = JSON.parse(require('fs').readFileSync('android/app/google-services.json','utf8')); console.log('Firebase project_id:', g.project_info && g.project_info.project_id, 'clients:', g.client && g.client.length);"
+          else
+            echo "WARNING: android/app/google-services.json not found!"
           fi
 
       - name: Generate Android icons and splash screens
