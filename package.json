@@ -1,10 +1,10 @@
 {
   "name": "club-labrys-mobile-app",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Club Labrys official iOS & Android mobile application",
   "private": true,
   "scripts": {
-    "assets": "npx @capacitor/assets generate --iconBackgroundColor '#07030A' --iconBackgroundColorDark '#07030A' --splashBackgroundColor '#07030A' --splashBackgroundColorDark '#07030A'",
+    "assets": "npx @capacitor/assets generate --assetPath assets --iconBackgroundColor '#3B1152' --iconBackgroundColorDark '#190624' --splashBackgroundColor '#190624' --splashBackgroundColorDark '#190624'",
     "configure:native": "node scripts/configure-native.mjs",
     "sync": "npx cap sync"
   },

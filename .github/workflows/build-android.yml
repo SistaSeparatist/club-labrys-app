@@ -40,7 +40,9 @@ jobs:
           fi
 
       - name: Generate Android icons and splash screens
-        run: npm run assets
+        run: |
+          npm run assets
+          ls -la android/app/src/main/res/mipmap-xxxhdpi/
 
       - name: Apply Club Labrys native permissions, WebRTC cam/mic & FLAG_SECURE
         run: npm run configure:native
