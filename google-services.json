@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "829894267635",
+    "project_id": "club-labrys",
+    "storage_bucket": "club-labrys.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:829894267635:android:b3aa984124c79893425d86",
+        "android_client_info": {
+          "package_name": "com.clublabrys.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBl6R1oHlDhDyKV6YGHBbsopRgKIBDw_1I"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
