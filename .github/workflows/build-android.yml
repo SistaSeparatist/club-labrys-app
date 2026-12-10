@@ -29,10 +29,20 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
 
+      - name: Copy Firebase google-services.json if present
+        env:
+          FIREBASE_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -f "google-services.json" ]; then
+            cp google-services.json android/app/google-services.json
+          elif [ -n "$FIREBASE_JSON" ]; then
+            printf '%s' "$FIREBASE_JSON" > android/app/google-services.json
+          fi
+
       - name: Generate Android icons and splash screens
         run: npm run assets
 
-      - name: Apply Club Labrys native permissions, deep links & FLAG_SECURE
+      - name: Apply Club Labrys native permissions, WebRTC cam/mic & FLAG_SECURE
         run: npm run configure:native
 
       - name: Sync Capacitor plugins
