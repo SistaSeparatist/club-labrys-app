@@ -1,0 +1,48 @@
+name: Build Club Labrys iOS App (Apple App Store)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Add iOS platform
+        run: npx cap add ios
+
+      - name: Generate iOS App Icons and Launch Screens
+        run: npm run assets
+
+      - name: Apply Apple privacy strings, Universal Links & Push entitlements
+        run: npm run configure:native
+
+      - name: Sync Capacitor iOS plugins
+        run: npx cap sync ios
+
+      - name: Build Unsigned iOS Archive (verifies iOS project compiles cleanly)
+        working-directory: ios/App
+        run: |
+          xcodebuild -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/ClubLabrys.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            archive
+
+      - name: Upload iOS Archive Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: club-labrys-ios-archive
+          path: ios/App/build/ClubLabrys.xcarchive
