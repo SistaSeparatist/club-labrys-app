@@ -1,11 +1,11 @@
-name: Build Club Labrys iOS App (Apple App Store)
+name: Build Club Labrys iOS App (Unsigned Test IPA)
 
 on:
   workflow_dispatch:
 
 jobs:
   build-ios:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -30,7 +30,7 @@ jobs:
       - name: Sync Capacitor iOS plugins
         run: npx cap sync ios
 
-      - name: Build Unsigned iOS Archive (verifies iOS project compiles cleanly)
+      - name: Build Unsigned iOS Archive
         working-directory: ios/App
         run: |
           xcodebuild -workspace App.xcworkspace \
@@ -38,11 +38,20 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$PWD/build/ClubLabrys.xcarchive" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
             archive
 
-      - name: Upload iOS Archive Artifact
+      - name: Package Unsigned IPA
+        working-directory: ios/App/build
+        run: |
+          mkdir -p Payload
+          cp -R ClubLabrys.xcarchive/Products/Applications/*.app Payload/
+          zip -r -y ClubLabrys-unsigned.ipa Payload
+
+      - name: Upload Unsigned iOS IPA
         uses: actions/upload-artifact@v4
         with:
-          name: club-labrys-ios-archive
-          path: ios/App/build/ClubLabrys.xcarchive
+          name: club-labrys-ios-unsigned-ipa
+          path: ios/App/build/ClubLabrys-unsigned.ipa
